@@ -31,7 +31,7 @@ HEALTH = Operation("GET", "/health/ready", "challenge", "Check required dependen
 
 async def boundary(request: Request, cfg: Settings, limit: Limiter) -> None:
     h = request.headers
-    local_read = local(request, cfg)
+    local_read = local(request, cfg) 
     expected = "http://" + h.get("host", "") if local_read else cfg.origin
     if (
         (not local_read and (request.url.scheme != "https" or h.get("host") != cfg.origin[8:]))
