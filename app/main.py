@@ -31,7 +31,10 @@ HEALTH = Operation("GET", "/health/ready", "challenge", "Check required dependen
 
 async def boundary(request: Request, cfg: Settings, limit: Limiter) -> None:
     h = request.headers
-    local_read = local(request, cfg) 
+    local_read = local(request, cfg)
+    if cfg.origin == "https://admin.example.test:8010" and not local_read:
+        if not request.client or request.client.host not in {"127.0.0.1", "::1"}:
+            raise Problem("ORIGIN_DENIED")
     expected = "http://" + h.get("host", "") if local_read else cfg.origin
     if (
         (not local_read and (request.url.scheme != "https" or h.get("host") != cfg.origin[8:]))
@@ -208,7 +211,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     response: Response = (
                         JSONResponse(app.openapi())
                         if request.url.path.endswith("/openapi.json")
-                        else viewer(request.url.path)
+                        else viewer(request.url.path, interactive=(
+                            request.url.scheme == "https"
+                            and cfg.origin == "https://admin.example.test:8010"
+                            and request.client is not None
+                            and request.client.host in {"127.0.0.1", "::1"}
+                        ))
                     )
                 elif request.method == "OPTIONS":
                     response = Response(

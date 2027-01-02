@@ -43,7 +43,7 @@ def identity(tmp: Path, duration: timedelta = timedelta(minutes=30)) -> str:
             )
             builder = builder.add_extension(x509.ExtendedKeyUsage([usage]), critical=True)
             builder = builder.add_extension(
-                x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+                x509.SubjectAlternativeName([x509.DNSName("admin.example.test")] if name == "admin-browser" else [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
                 critical=False,
             )
         cert = builder.sign(signer, hashes.SHA256())
@@ -62,6 +62,7 @@ def identity(tmp: Path, duration: timedelta = timedelta(minutes=30)) -> str:
     root = issue("ca")
     browser = issue("bff", root)
     issue("server", root)
+    issue("admin-browser", root)
     return browser[0].fingerprint(hashes.SHA256()).hex()
 
 
@@ -77,14 +78,14 @@ def temporary_config(root: Path, port: int = 8443) -> Iterator[Path]:
         yield folder
 
 
-def provision(folder: Path, port: int) -> None:
+def provision(folder: Path, port: int, browser_port: bool = False) -> None:
     if not 1024 <= port <= 65535:
         raise ValueError("Choose a high loopback port")
     pin = identity(folder, timedelta(days=7))
     (folder / "peer.sha256").write_text(pin, encoding="ascii")
     values = {
         "ADMIN_ENVIRONMENT": "dev",
-        "ADMIN_ORIGIN": "https://admin.example.test",
+        "ADMIN_ORIGIN": "https://admin.example.test:8010" if browser_port else "https://admin.example.test",
         "ADMIN_USER_IP": "127.0.0.1",
         "ADMIN_USER_PORT": str(port),
         "ADMIN_CLIENT_CERT": str(folder / "bff.pem"),
@@ -101,16 +102,18 @@ def provision(folder: Path, port: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8443)
-    port = parser.parse_args().port
+    parser.add_argument("--fixed-ports", action="store_true")
+    args = parser.parse_args()
+    port = 8000 if args.fixed_ports else args.port
     root = Path(__file__).resolve().parents[1]
     if Path.cwd().resolve() != root:
         raise RuntimeError("Run in Admin")
-    folder = root / "build" / "local-mtls"
+    folder = root / "build" / ("fixed-ports-mtls" if args.fixed_ports else "local-mtls")
     folder.parent.mkdir(exist_ok=True)
     if folder.parent.resolve() != root / "build":
         raise RuntimeError("Use an unlinked build folder")
     folder.mkdir(exist_ok=False, mode=0o700)
-    provision(folder, port)
+    provision(folder, port, browser_port=args.fixed_ports)
     print(
         "Generated local-only, seven-day identities and an ignored profile. No existing .env was changed."
     )

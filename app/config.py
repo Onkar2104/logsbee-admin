@@ -57,7 +57,8 @@ class Settings(BaseSettings):
                 r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
                 origin.hostname,
             )
-            or self.origin != "https://" + origin.hostname
+            or (self.origin != "https://" + origin.hostname
+                and not (self.environment == "dev" and self.origin == "https://admin.example.test:8010"))
             or not origin.hostname.isascii()
             or "*" in self.origin
         ):

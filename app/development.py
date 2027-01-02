@@ -49,7 +49,7 @@ def local(request: Request, cfg: Settings) -> bool:
     )
 
 
-def viewer(path: str) -> Response:
+def viewer(path: str, *, interactive: bool = False) -> Response:
     if path == "/docs":
         return HTMLResponse("""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -59,6 +59,19 @@ def viewer(path: str) -> Response:
 <script defer src="/docs/initialize.js"></script></head>
 <body><div id="swagger-ui">Loading Swagger UI. If this message persists, install the pinned local assets using tools/swagger_assets.py.</div></body></html>""")
     if path == "/docs/initialize.js":
+        if interactive:
+            return Response("""SwaggerUIBundle({
+              url: '/openapi.json', dom_id: '#swagger-ui', validatorUrl: null,
+              persistAuthorization: false, withCredentials: true, queryConfigEnabled: false,
+              supportedSubmitMethods: ['get', 'post', 'put', 'patch'],
+              displayRequestDuration: true, deepLinking: true, docExpansion: 'none',
+              requestInterceptor: function(req) {
+                if (new URL(req.url, location.href).origin !== location.origin) {
+                  throw new Error('Only same-origin requests are allowed');
+                }
+                return req;
+              }
+            });""", media_type="text/javascript")
         return Response(
             """SwaggerUIBundle({
           url: '/openapi.json', dom_id: '#swagger-ui', validatorUrl: null,
